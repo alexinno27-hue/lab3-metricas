@@ -1,0 +1,72 @@
+# .gitlab-ci.yml
+stages:
+  - test
+  - metrics
+  - report
+
+variables:
+  PYTHON_VERSION: "3.10"
+
+# Cache para dependencies - equivalente a actions/cache en GitHub
+cache:
+  key: "${CI_COMMIT_REF_SLUG}"
+  paths:
+    - .cache/pip
+    - venv/
+
+# Scripts que se ejecutan ANTES de cada job
+before_script:
+  - python -V
+  - pip install virtualenv
+  - virtualenv venv
+  - source venv/bin/activate
+  - pip install -r requirements.txt
+
+# Job 1: Ejecutar tests con coverage
+test:
+  stage: test
+  script:
+    - echo "🧪 Ejecutando tests con coverage..."
+    - pytest tests/ --cov=src --cov-report=term-missing --cov-report=html -v
+  artifacts:
+    paths:
+      - htmlcov/
+    when: always
+    expire_in: 1 week
+  coverage: '/TOTAL.*\s+(\d+\%)/'
+
+# Job 2: Ejecutar métricas personalizadas
+metrics:
+  stage: metrics
+  script:
+    - echo "📊 Ejecutando métricas..."
+    - python run_metrics.py
+  artifacts:
+    paths:
+      - metrics.json
+      - htmlcov/
+    when: always
+    expire_in: 1 week
+  dependencies:
+    - test
+
+# Job 3: Generar reporte final
+report:
+  stage: report
+  script:
+    - echo "📈 Generando reporte final..."
+    - |
+      echo "# 🚀 REPORTE DE MÉTRICAS - GitLab CI" > report.md
+      echo "**Pipeline:** $CI_PIPELINE_URL" >> report.md
+      echo "**Commit:** $CI_COMMIT_SHA" >> report.md
+      echo "**Branch:** $CI_COMMIT_REF_NAME" >> report.md
+      echo "" >> report.md
+      echo "## 📊 Resultados Obtenidos:" >> report.md
+      echo "- ✅ Tests ejecutados automáticamente" >> report.md
+      echo "- 📈 Métricas de coverage generadas" >> report.md  
+      echo "- ⏱️  Tiempo de build medido" >> report.md
+      echo "- 📁 Artifacts disponibles para descarga" >> report.md
+  artifacts:
+    paths:
+      - report.md
+    expire_in: 1 week
